@@ -12,11 +12,13 @@ Third round of fine-tuning, against the stock PP-OCRv6_small_rec. The chats it i
 
 | Source | Lines | Stock | PPOCRv6_Line |
 |---|---|---|---|
-| LINE for Android (a phone) | 1939 | 97.1% | 98.9% |
-| LINE for Android (an emulator) | 689 | 97.0% | 98.3% |
-| LINE in Chrome | 803 | 97.3% | 98.4% |
-| Synthetic | 1504 | 79.6% | 99.1% |
-| All | 4935 | 91.8% | 98.8% |
+| LINE for Android (a phone) | 1939 | 93.9% | 97.7% |
+| LINE for Android (an emulator) | 689 | 93.3% | 96.5% |
+| LINE in Chrome | 803 | 95.6% | 97.9% |
+| Synthetic | 1504 | 74.5% | 98.2% |
+| All | 4935 | 88.2% | 97.7% |
+
+Measured with the `model/` here and `eval/errors.py`, where every character counts: a space, a full-width for a half-width character or a capital letter that differs makes the line wrong. PaddleOCR's own evaluation tool does not count spaces; on the same lines it gives 91.8% → 98.8%.
 
 **Whole messages (several lines too; lines found by the stock detector)**
 
@@ -28,10 +30,11 @@ Third round of fine-tuning, against the stock PP-OCRv6_small_rec. The chats it i
 
 Plainly:
 
-* On real single lines the gain is one to two points. The stock model was good already.
+* On real single lines about half the errors are gone (from 4 to 7 wrong lines in a hundred to 2 to 4). About a third of what is left differs only in a space or in the width of a character.
 * **Whole messages did not get better**: what holds them back is finding and joining lines, not reading, and that part is still the stock detector.
 * The synthetic row gains most, mainly from a way of writing common in chats that the stock model drops (spaces between Chinese words).
-* More real data in rounds two and three did not raise real single lines further.
+* More real data in rounds two and three did not raise real single lines much further.
+* The table of whole messages was measured when the model was trained, not again after publishing.
 * Lines from LINE for Mac and for Windows were trained on only, none held back, so those two are **not measured**.
 * LINE's own emoji are private-use characters no model can write.
 * Collected and judged on chats in Traditional Chinese and English only.
@@ -89,6 +92,7 @@ print(model.predict(input="line.png", batch_size=1)[0]["rec_text"])
 IM_FONTS=data/fonts python3 synth/make.py data/synth 20000
 python3 lists/make_lists.py data/real data/synth data/lists      # data/real is what you collected
 docker build -t im-train train
+# pretrained weights: put PP-OCRv6_small_rec_pretrained.pdparams (see PaddleOCR's list of models) into work/
 bash train/train.sh train 5 0.00005 128        # five epochs took ten minutes on an RTX 3090
 bash train/train.sh export /im/work/out/best_accuracy /im/work/infer
 ```

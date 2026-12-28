@@ -12,11 +12,13 @@
 
 | 來源 | 行數 | 原版 | PPOCRv6_Line |
 |---|---|---|---|
-| LINE for Android（實機） | 1939 | 97.1% | 98.9% |
-| LINE for Android（模擬器） | 689 | 97.0% | 98.3% |
-| LINE 網頁版（Chrome） | 803 | 97.3% | 98.4% |
-| 合成 | 1504 | 79.6% | 99.1% |
-| 全部 | 4935 | 91.8% | 98.8% |
+| LINE for Android（實機） | 1939 | 93.9% | 97.7% |
+| LINE for Android（模擬器） | 689 | 93.3% | 96.5% |
+| LINE 網頁版（Chrome） | 803 | 95.6% | 97.9% |
+| 合成 | 1504 | 74.5% | 98.2% |
+| 全部 | 4935 | 88.2% | 97.7% |
+
+這是用這裡的 `model/` 與 `eval/errors.py` 量的，比對時一個字元都不放過：空格、全形半形、大小寫不同都算錯。PaddleOCR 自己的評分工具不計空格，用它量同一批資料是 91.8% → 98.8%。
 
 **整則訊息（含多行，先由原版偵測模型找行）**
 
@@ -28,10 +30,11 @@
 
 老實說：
 
-* 在真實畫面的單行上，進步是 1 到 2 個百分點。原版本來就讀得不錯。
+* 在真實畫面的單行上，錯誤大約少了一半（每百行錯 4 到 7 行，降到 2 到 4 行）。剩下的錯誤裡約三分之一只差在空格或全形半形。
 * **整則訊息沒有進步**，卡在找行與拼行，不是讀字；那一段用的仍是原版偵測模型。
 * 合成資料那一列進步最大，主要是學會了聊天裡常見、原版會漏掉的寫法（中文字之間夾空格）。
-* 第二、三輪加了更多真實資料，真實單行的成績沒有再往上。
+* 第二、三輪加了更多真實資料，真實單行的成績沒有再明顯往上。
+* 整則訊息那張表是訓練當時量的，發佈後沒有重量。
 * LINE for Mac 與 Windows 的資料只用於訓練，沒有保留評分用的部分，所以這兩個平台**沒有量過**。
 * LINE 自己的表情符號是私用字元，任何模型都寫不出來。
 * 只針對繁體中文加英文的聊天收集與評分；其他語言沒有量過。
@@ -89,6 +92,7 @@ print(model.predict(input="line.png", batch_size=1)[0]["rec_text"])
 IM_FONTS=data/fonts python3 synth/make.py data/synth 20000
 python3 lists/make_lists.py data/real data/synth data/lists      # data/real 是你自己收集的
 docker build -t im-train train
+# 預訓練權重：把 PP-OCRv6_small_rec_pretrained.pdparams（見 PaddleOCR 的模型列表）放到 work/
 bash train/train.sh train 5 0.00005 128        # 五個 epoch，RTX 3090 約十分鐘
 bash train/train.sh export /im/work/out/best_accuracy /im/work/infer
 ```
