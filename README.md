@@ -20,7 +20,7 @@
 
 這是用這裡的 `model/` 與 `eval/errors.py` 量的，比對時一個字元都不放過：空格、全形半形、大小寫不同都算錯。PaddleOCR 自己的評分工具不計空格，用它量同一批資料是 91.8% → 98.8%。
 
-**整則訊息（含多行，先由原版偵測模型找行）**
+**整則訊息（含多行，先由原版偵測模型找行；訊息 500 則、傳送者 310、通知 74，透過 `serve/` 量）**
 
 | | 原版 | PPOCRv6_Line |
 |---|---|---|
@@ -34,7 +34,6 @@
 * **整則訊息沒有進步**，卡在找行與拼行，不是讀字；那一段用的仍是原版偵測模型。
 * 合成資料那一列進步最大，主要是學會了聊天裡常見、原版會漏掉的寫法（中文字之間夾空格）。
 * 第二、三輪加了更多真實資料，真實單行的成績沒有再明顯往上。
-* 整則訊息那張表是訓練當時量的，發佈後沒有重量。
 * LINE for Mac 與 Windows 的資料只用於訓練，沒有保留評分用的部分，所以這兩個平台**沒有量過**。
 * LINE 自己的表情符號是私用字元，任何模型都寫不出來。
 * 只針對繁體中文加英文的聊天收集與評分；其他語言沒有量過。
@@ -72,7 +71,7 @@ docker run -d --name ppocrv6-line -p 127.0.0.1:8096:8080 \
 ```python
 from paddleocr import TextRecognition
 model = TextRecognition(model_name="PP-OCRv6_small_rec", model_dir="model")
-print(model.predict(input="line.png", batch_size=1)[0]["rec_text"])
+print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample.png 是合成的一行
 ```
 
 ## 自己訓練

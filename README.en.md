@@ -20,7 +20,7 @@ Third round of fine-tuning, against the stock PP-OCRv6_small_rec. The chats it i
 
 Measured with the `model/` here and `eval/errors.py`, where every character counts: a space, a full-width for a half-width character or a capital letter that differs makes the line wrong. PaddleOCR's own evaluation tool does not count spaces; on the same lines it gives 91.8% → 98.8%.
 
-**Whole messages (several lines too; lines found by the stock detector)**
+**Whole messages (several lines too; lines found by the stock detector; 500 messages, 310 senders, 74 notices, through `serve/`)**
 
 | | Stock | PPOCRv6_Line |
 |---|---|---|
@@ -34,7 +34,6 @@ Plainly:
 * **Whole messages did not get better**: what holds them back is finding and joining lines, not reading, and that part is still the stock detector.
 * The synthetic row gains most, mainly from a way of writing common in chats that the stock model drops (spaces between Chinese words).
 * More real data in rounds two and three did not raise real single lines much further.
-* The table of whole messages was measured when the model was trained, not again after publishing.
 * Lines from LINE for Mac and for Windows were trained on only, none held back, so those two are **not measured**.
 * LINE's own emoji are private-use characters no model can write.
 * Collected and judged on chats in Traditional Chinese and English only.
@@ -72,7 +71,7 @@ Or one line with PaddleOCR directly:
 ```python
 from paddleocr import TextRecognition
 model = TextRecognition(model_name="PP-OCRv6_small_rec", model_dir="model")
-print(model.predict(input="line.png", batch_size=1)[0]["rec_text"])
+print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample.png is a synthetic line
 ```
 
 ## Train it yourself
