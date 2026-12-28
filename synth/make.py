@@ -2,6 +2,9 @@
 # looks measured on real pieces: for training a reader of text on more words than a few
 # chats hold. The words are made up; phrases of the real pieces are mixed in when given.
 #   make.py <folder> <how many> [folder of real pairs to take phrases from] [file of chats not to take from]
+# IM_HARD=1 draws addresses, codes and words of letters that look alike instead of sentences;
+# IM_EMOJI=<file of emoji> adds emoji to the sentences, drawn with NotoColorEmojiLegacy.ttf
+# (Android's, to be put with the other fonts).
 import sys, os, json, random, hashlib
 from PIL import Image, ImageDraw, ImageFont
 out, count = sys.argv[1], int(sys.argv[2]); real = sys.argv[3] if len(sys.argv) > 3 else None
@@ -27,6 +30,43 @@ if real:
         if d['kind'] in ('message', 'notice') and d['chat'] not in HELD:
             for part in d['text'].replace('\n', ' ').split():
                 if 2 <= len(part) <= 24: PHRASES.append(part)
+# Words a reader gets wrong without seeing many: addresses and codes of letters that look alike
+# (I l 1, O 0 o), and emoji (drawn with Android's own, IM_EMOJI names the characters to use).
+HARD = bool(os.environ.get('IM_HARD'))
+EMOJI_FONT = None; EMOJI = []
+if os.environ.get('IM_EMOJI'):
+    EMOJI_FONT = ImageFont.truetype(f'{FONTS_DIR}/NotoColorEmojiLegacy.ttf', 109)
+    EMOJI = [c for c in open(os.environ['IM_EMOJI'], encoding='utf-8').read() if not c.isspace() and EMOJI_FONT.getmask(c).getbbox()]
+EMOJIS = set(EMOJI)
+ALIKE = 'IlO0o1'
+def token(n=None):
+    n = n or random.choice([4, 6, 6, 8, 8, 10, 11, 11, 12, 16, 20, 24])
+    pool = random.choice(['abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' + ALIKE * 5] * 5 + ['abcdefghijklmnopqrstuvwxyz0123456789' + 'lo01' * 3, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' + 'IO01' * 4, '0123456789abcdef', 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' + ALIKE * 4])
+    return ''.join(random.choice(pool) for _ in range(n))
+def word(): return random.choice(WORDS).lower()
+def link():
+    host = random.choice([lambda: f'{word()}.{random.choice(["com", "tw", "org", "io", "net", "me", "co", "com.tw", "gov.tw", "edu.tw"])}', lambda: f'www.{word()}.com', lambda: random.choice(['youtu.be', 'bit.ly', 'reurl.cc', 'lin.ee', 'line.me', 'goo.gl', 'maps.app.goo.gl', 'forms.gle', 'drive.google.com', 'docs.google.com', 'github.com', 'www.youtube.com', 'www.instagram.com', 'www.facebook.com', 'meet.google.com', 'shopee.tw', 't.co', 'tinyurl.com', 'open.spotify.com'])])()
+    path = '/'.join(random.choice([token, word, word, lambda: str(random.randint(1, 999999)), lambda: word() + '-' + word(), lambda: word().capitalize() + word().capitalize()])() for _ in range(random.choice([1, 1, 2, 2, 3, 4])))
+    query = ('?' + '&'.join(f'{random.choice([word(), "id", "v", "si", "utm_source", "usp", "t", "p", "ref", "igsh", "fbclid", "list"])}={random.choice([token, word, lambda: str(random.randint(0, 99999))])()}' for _ in range(random.choice([1, 1, 2, 3])))) if random.random() < 0.4 else ''
+    return random.choice(['https://', 'https://', 'https://', 'http://', '']) + host + '/' + path + query
+IWORDS = ['I', 'I', 'I', "I'm", "I'll", "I've", "I'd", 'It', 'Is', 'In', 'If', 'ID', 'IP', 'OK', 'Ok', 'OK', 'ok', 'Oh', 'On', 'Of', 'Or', 'Off', 'Our', 'Out', 'Old', 'One', 'Only', 'Open', 'Ill', 'Illinois', 'Iris', 'Ian', 'Ivy', 'Ida', 'Italy', 'India', 'Island', 'Inc', 'Intel', 'IKEA', 'IG', 'IOS', 'iOS', 'AI', 'LINE', 'Line', 'LOL', 'lol', 'all', 'will', 'tell', 'call', 'still', 'little', 'hello', 'Hello', 'OIL', 'oil', 'Lily', 'Bill', 'Will', 'Illustrator', 'WiFi', 'Wi-Fi', 'PDF', 'URL', 'QR', 'NO', 'No', 'TO', 'DO', 'GO', 'SO', 'Olivia', 'Oliver', 'Oscar', 'Otto', 'Owl', 'OMG', 'O', 'l', 'II', 'III', 'IV', 'VI', 'XL', 'LLC', 'LCD', 'LED', '0', '1', '10', '100', '1000', '101', '2026', '00', 'O2', 'CO2', 'H2O', 'A1', 'B1', 'l0', 'I0', 'O1']
+def hard():
+    r = random.random()
+    if r < 0.38: return link()
+    if r < 0.52: return han(random.randint(1, 8)) + random.choice(['', '：', ' ', '\n', '\n', '，']) + link()
+    if r < 0.60: return link() + random.choice([' ', '\n']) + han(random.randint(1, 8))
+    if r < 0.70: return random.choice(['', han(random.randint(1, 5)) + random.choice(['：', ':', ' ', '']), 'ID: ', 'id ', 'PW:', 'Wi-Fi ', 'code ', 'No.']) + token()
+    if r < 0.76: return f'{word()}{random.choice(["", ".", "_"])}{random.choice([word(), token(4), str(random.randint(1, 9999))])}@{random.choice(["gmail.com", "yahoo.com.tw", "hotmail.com", "outlook.com", "icloud.com", word() + ".edu.tw", word() + ".com"])}'
+    if r < 0.93: return ' '.join(random.choice(IWORDS) if random.random() < 0.45 else random.choice(WORDS) for _ in range(random.randint(1, 9))) + random.choice(PUNCT[:0] + ['', '', '.', '!', '?', ','])
+    return han(random.randint(1, 6)) + ' ' + ' '.join(random.choice(IWORDS) for _ in range(random.randint(1, 3))) + ' ' + han(random.randint(0, 6))
+def with_emoji(text):
+    k = random.choice([1, 1, 1, 1, 2, 2, 3, 4]); e = random.choice(EMOJI)
+    marks = ''.join(e if random.random() < 0.7 else random.choice(EMOJI) for _ in range(k))
+    r = random.random()
+    if r < 0.12: return marks
+    if r < 0.75: return text + marks
+    if r < 0.85: return marks + text
+    at = random.randint(1, max(1, len(text) - 1)); return text[:at] + marks + text[at:]
 def han(n): return ''.join(random.choice(HAN[:3000] if random.random() < 0.8 else HAN) for _ in range(n))
 def english(n): return ' '.join(random.choice(WORDS) if random.random() < 0.9 else random.choice(WORDS).capitalize() for _ in range(n))
 def number():
@@ -44,6 +84,10 @@ def spaced():
     gap = random.choice([' ', ' ', ' ', '  ', '\u3000'])
     return gap.join(parts)
 def sentence():
+    if HARD and random.random() < 0.92: return hard().strip()
+    if EMOJI and random.random() < 0.92: return with_emoji(plain_sentence())
+    return plain_sentence()
+def plain_sentence():
     if os.environ.get('IM_SPACES') and random.random() < 0.85: return spaced()
     kind = random.random(); parts = []
     for _ in range(random.choice([1, 1, 1, 2, 2, 3, 4, 6])):
@@ -68,6 +112,7 @@ def name(): return random.choice([lambda: han(random.randint(2, 4)), lambda: ran
     lambda: random.choice(WORDS).capitalize() + ' ' + random.choice(WORDS).capitalize(), lambda: han(2) + str(random.randint(1, 99))])()
 FONTS = {}
 def font(which, size):
+    if which == 'emoji': return EMOJI_FONT
     if (which, size) not in FONTS:
         FONTS[(which, size)] = ImageFont.truetype(f'{FONTS_DIR}/Roboto-Regular.ttf', size) if which == 'latin' else ImageFont.truetype(f'{FONTS_DIR}/NotoSansCJK-Regular.ttc', size, index=which)
     return FONTS[(which, size)]
@@ -75,25 +120,36 @@ def runs(text):
     # stretches of one font: Latin letters and digits in Roboto, the rest in the CJK font
     res = []
     for c in text:
-        w = 'latin' if ord(c) < 0x2E80 and c not in '…' else 'cjk'
+        w = 'emoji' if c in EMOJIS else 'latin' if ord(c) < 0x2E80 and c not in '…' else 'cjk'
         if res and res[-1][0] == w: res[-1][1] += c
         else: res.append([w, c])
     return res
-def width(text, size, cjk): return sum(font('latin' if w == 'latin' else cjk, size).getlength(t) for w, t in runs(text))
+EM = 1.17  # how wide an emoji is, in letter sizes
+def width(text, size, cjk): return sum(len(t) * size * EM if w == 'emoji' else font('latin' if w == 'latin' else cjk, size).getlength(t) for w, t in runs(text))
+GLYPHS = {}
+def emoji_picture(c, size):
+    if (c, size) not in GLYPHS:
+        im = Image.new('RGBA', (160, 160), (0, 0, 0, 0)); ImageDraw.Draw(im).text((10, 10), c, font=EMOJI_FONT, embedded_color=True)
+        box = im.getbbox(); side = round(size * 1.08); GLYPHS[(c, size)] = im.crop(box).resize((side, side), Image.LANCZOS)
+    return GLYPHS[(c, size)]
 def wrap(text, size, cjk, room):
     lines = []
     for para in text.split('\n'):
         # where a line may break: after any CJK character, before a Latin word
         tokens, word = [], ''
         for c in para:
-            if ord(c) >= 0x2E80: tokens += [word, c] if word else [c]; word = ''
+            if ord(c) >= 0x2E80 or c in EMOJIS: tokens += [word, c] if word else [c]; word = ''
             elif c == ' ': tokens.append(word + ' '); word = ''
             else: word += c
         if word: tokens.append(word)
         line = ''
         for t in tokens:
-            if line and width((line + t).rstrip(), size, cjk) > room: lines.append(line.rstrip()); line = t
-            else: line += t
+            if line and width((line + t).rstrip(), size, cjk) > room: lines.append(line.rstrip()); line = ''
+            while len(t) > 2 and width(t.rstrip(), size, cjk) > room:  # an address longer than a line breaks anywhere
+                k = len(t) - 1
+                while k > 1 and width(t[:k], size, cjk) > room: k -= 1
+                lines.append(t[:k]); t = t[k:]
+            line += t
         lines.append(line.rstrip())
     return lines
 LOOKS = {  # (background, letters) as measured, plus chat wallpapers of any colour
@@ -124,6 +180,10 @@ def make(kind):
         # where this line is in the picture, with the same margin a piece has
         places.append((line, (max(0, round(x) - MARGIN), i * step, min(w + 2 * MARGIN, round(x + width(line, size, cjk)) + MARGIN), (i + 1) * step + 2 * MARGIN)))
         for wch, t in runs(line):
+            if wch == 'emoji':
+                for c in t:
+                    g = emoji_picture(c, size); im.paste(g, (round(x + size * (EM - 1.08) / 2), round(base - size * 0.93)), g); x += size * EM
+                continue
             f = font('latin' if wch == 'latin' else cjk, size)
             dr.text((x, base), t, font=f, fill=fg, anchor='ls'); x += f.getlength(t)
     return text, im, places

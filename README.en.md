@@ -6,52 +6,60 @@ It is for where the place of a text is known and only the reading is missing: an
 
 ## Results
 
-Third round of fine-tuning, against the stock PP-OCRv6_small_rec. The chats it is judged on were held back whole, and no phrase of theirs was drawn into the synthetic lines.
+Fourth round of fine-tuning (v1.1), against the stock PP-OCRv6_small_rec and the release before (v1.0). The chats it is judged on were held back whole, and no phrase of theirs was drawn into the synthetic lines.
 
 **Single lines read exactly**
 
-| Source | Lines | Stock | PPOCRv6_Line |
+| Source | Lines | Stock | v1.0 | v1.1 |
+|---|---|---|---|---|
+| LINE for Android (a phone), texts of one line | 1954 | 94.0% | 97.7% | 97.9% |
+| LINE for Android (an emulator), texts of one line | 691 | 93.3% | 96.5% | 96.7% |
+| LINE for Android (a phone), lines cut from messages of several | 995 | 93.9% | 96.4% | 96.7% |
+| LINE for Android (an emulator), lines cut from messages of several | 265 | 90.6% | 91.3% | 95.5% |
+| LINE in Chrome, texts of one line | 848 | 94.3% | 96.6% | 96.2% |
+| LINE in Chrome, lines cut from messages of several | 192 | 62.0% | 92.7% | 75.0% |
+| Synthetic | 2500 | 74.3% | 87.2% | 98.0% |
+
+Measured with the `model/` here and `eval/messages.py`, one line at a time, where every character counts: a space, a full-width for a half-width character or a capital letter that differs makes the line wrong.
+
+**Whole messages (LINE for Android, 1681 of them, 470 of several lines; the lines cut by `collect/cut.py`, without a detector)**
+
+| Messages exact (spaces and the width of characters aside) | Stock | v1.0 | v1.1 |
 |---|---|---|---|
-| LINE for Android (a phone) | 1939 | 93.9% | 97.7% |
-| LINE for Android (an emulator) | 689 | 93.3% | 96.5% |
-| LINE in Chrome | 803 | 95.6% | 97.9% |
-| Synthetic | 1504 | 74.5% | 98.2% |
-| All | 4935 | 88.2% | 97.7% |
+| Messages of one line (1211) | 97.0% | 97.8% | 98.2% |
+| Messages of several lines (470) | 87.0% | 88.3% | 90.4% |
+| All (1681) | 94.2% | 95.1% | 96.0% |
 
-Measured with the `model/` here and `eval/errors.py`, where every character counts: a space, a full-width for a half-width character or a capital letter that differs makes the line wrong. PaddleOCR's own evaluation tool does not count spaces; on the same lines it gives 91.8% → 98.8%.
-
-**Whole messages (several lines too; lines found by the stock detector; 500 messages, 310 senders, 74 notices, through `serve/`)**
-
-| | Stock | PPOCRv6_Line |
-|---|---|---|
-| Messages exact | about 90% | about 90% |
-| Sender names exact | 92% | 95% |
-| Notices exact | 85% | 92% |
+With spaces and widths counted too, all of them: 82.2% → 85.2% → 86.7%.
 
 Plainly:
 
-* On real single lines about half the errors are gone (from 4 to 7 wrong lines in a hundred to 2 to 4). About a third of what is left differs only in a space or in the width of a character.
-* **Whole messages did not get better**: what holds them back is finding and joining lines, not reading, and that part is still the stock detector.
-* The synthetic row gains most, mainly from a way of writing common in chats that the stock model drops (spaces between Chinese words).
-* More real data in rounds two and three did not raise real single lines much further.
-* Lines from LINE for Mac and for Windows were trained on only, none held back, so those two are **not measured**.
+* v1.1 gains little over v1.0: one more message right in a hundred. It comes from the lines cut from real messages of several lines that were added to training, and from letters that look alike: a small l read as a capital I and a capital O read as 0 are gone.
+* **A capital I is still often read as a small l** (18 times in the messages held back), mostly in addresses and codes, where nothing around tells which it is.
+* **Emoji are still mostly not read.** The synthetic lines of v1.1 draw them with Android's own, but LINE on a phone appears to draw another set, so it did not learn them.
+* **The two Chrome rows are lower in v1.1 than in v1.0**, nearly all of it emoji read that the label does not have: the pictures of those lines do hold a coloured drawing (30 of 38), and the text the page gives lacks it. So mostly the label is short, not the reading wrong; but the pictures were not looked at one by one.
+* Messages of several lines stay the weakest: one in ten is wrong. The longer a message, the likelier one character in it is.
+* Lines from LINE for Mac and for Windows were trained on only, none held back, so those two are **not measured**. On lines trained on, v1.1 is level with v1.0 (Mac 98.0% against 98.4%, Windows 97.0% against 97.4%).
+* Sender names and notices were measured for v1.0 only (through `serve/`, lines found by the stock detector): 92% → 95% and 85% → 92%.
 * LINE's own emoji are private-use characters no model can write.
 * Collected and judged on chats in Traditional Chinese and English only.
 
 ## Training data
 
-67,043 lines to train on and 4,935 to judge by, all single lines (the model reads one line of at most 25 characters).
+140,107 lines to train on and 8,575 to judge by, all single lines (the model reads one line of at most 40 characters).
 
 | Source | Training lines |
 |---|---|
-| Synthetic (the generator here) | 48,201 |
-| LINE for Android, a phone | 5,204 |
-| LINE for Android, an emulator | 4,727 |
-| LINE for Mac | 4,289 |
-| LINE for Windows | 3,852 |
-| LINE in Chrome | 770 |
+| Synthetic: sentences of a chat | 50,910 |
+| Synthetic: addresses, codes, letters that look alike (I l 1, O 0 o) | 42,130 |
+| Synthetic: sentences with emoji | 22,395 |
+| LINE for Android, a phone | 5,253 + 3,133 cut from messages of several lines |
+| LINE for Android, an emulator | 4,756 + 2,015 cut from messages of several lines |
+| LINE for Mac | 4,527 |
+| LINE for Windows | 4,101 |
+| LINE in Chrome | 807 + 80 cut from messages of several lines |
 
-The real lines are screens of private conversations: the UI tree gives place and text, and the piece is cut from a screenshot. **They are not here and will not be published**; only the counts, the method and the code are. Chats of official accounts are left out of training.
+The real lines are screens of private conversations: the UI tree gives place and text, and the piece is cut from a screenshot. Messages of several lines are cut into lines by `collect/cut_lines.py`: a model reads each line, what it read is laid against the known text of the message, and a line is kept only where both its ends fit; its label is the known text, so it is right also where the model misread. **They are not here and will not be published**; only the counts, the method and the code are. Chats of official accounts are left out of training.
 
 ## Use
 
@@ -64,7 +72,7 @@ docker run -d --name ppocrv6-line -p 127.0.0.1:8096:8080 \
     -v ppocr-models:/root/.paddlex ppocrv6-line
 ```
 
-It takes `POST /v1/chat/completions` (the picture as a data URL in the message) and answers with the text in it. Nothing is kept. Texts of several lines have their lines found by the stock PP-OCRv6 detector, which is fetched when the service first starts.
+It takes `POST /v1/chat/completions` (the picture as a data URL in the message) and answers with the text in it. Nothing is kept. Texts of several lines have their lines found by the stock PP-OCRv6 detector, which is fetched when the service first starts. A message in a chat bubble does not need it: `collect/cut.py` cuts its lines at the blank rows between them, and that is how the whole messages above were measured.
 
 Or one line with PaddleOCR directly:
 
@@ -79,21 +87,33 @@ print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample
 | Folder | What it does |
 |---|---|
 | `model/` | The fine-tuned model as exported (PaddleOCR's inference format) |
-| `synth/make.py` | The generator of synthetic lines: made-up chat text drawn with Android's fonts in the measured colours and sizes; texts of several lines also give each line |
+| `synth/make.py` | The generator of synthetic lines: made-up chat text drawn with Android's fonts in the measured colours and sizes; texts of several lines also give each line. `IM_HARD=1` draws addresses, codes and letters that look alike instead, `IM_EMOJI=file` adds emoji to the sentences |
 | `collect/android_tree.py` | Collects from LINE on an Android reached with adb (UI tree + screenshots), leaving out what is covered or changed between two screenshots; chats with unread messages are not opened |
+| `collect/cut.py` | Cuts a message into its lines without a model: a bubble is of one colour and the rows between two lines are blank; the frame and round corners of the bubble are left out first |
+| `collect/cut_lines.py` | Turns real messages of several lines into single lines to train on, the labels laid back from the known text of the message |
 | `lists/make_lists.py` | Training and validation lists (PaddleOCR's format), whole chats held back |
 | `train/` | The `Dockerfile` of the training image and `train.sh` (train, evaluate, export with PaddleOCR's tools) |
-| `eval/` | Judging through the service, errors by kind of character; numbers only, never the text of a chat |
+| `eval/` | `messages.py` judges single lines and whole messages (the results above); also judging through the service and errors by kind of character; numbers only, never the text of a chat |
 | `serve/` | The HTTP service above |
 
 ```bash
 # fonts: put Roboto-Regular.ttf and NotoSansCJK-Regular.ttc into data/fonts
 IM_FONTS=data/fonts python3 synth/make.py data/synth 20000
-python3 lists/make_lists.py data/real data/synth data/lists      # data/real is what you collected
+IM_FONTS=data/fonts IM_HARD=1 python3 synth/make.py data/synth_hard 20000
+python3 lists/make_lists.py data/real data/synth,data/synth_hard data/lists      # data/real is what you collected
 docker build -t im-train train
 # pretrained weights: put PP-OCRv6_small_rec_pretrained.pdparams (see PaddleOCR's list of models) into work/
-bash train/train.sh train 5 0.00005 128        # five epochs took ten minutes on an RTX 3090
+bash train/train.sh train 6 0.00005 128        # v1.1: six epochs on 140,000 lines, 45 minutes on an RTX 3090
 bash train/train.sh export /im/work/out/best_accuracy /im/work/infer
+```
+
+Emoji are optional: put Android's `NotoColorEmojiLegacy.ttf` into `data/fonts`, write the emoji of the model's dictionary (`character_dict` in `model/inference.yml`) into a file, make one more set with `IM_EMOJI=that file`, and add its folder after a comma to the second argument of `make_lists.py`.
+
+Real messages of several lines are cut into lines, and a model judged, in the image of the service:
+
+```bash
+docker run --rm -v "$PWD":/w -e PPOCR_REC_DIR=/w/model ppocrv6-line python /w/collect/cut_lines.py /w/data/real /w/data/real_cut
+docker run --rm -v "$PWD":/w -e PPOCR_REC_DIR=/w/model ppocrv6-line python /w/eval/messages.py /w/data/lists/eval_real.jsonl /w/data /w/data/lists
 ```
 
 Synthetic lines alone work too: give `make_lists.py` a folder with an empty `data.jsonl` as the real one. The generator needs `/usr/share/dict/words`.

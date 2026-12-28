@@ -1,5 +1,5 @@
 # Splits the pairs into what a reader of single lines is trained on and what it is judged by.
-#   make_lists.py <real folders, with commas between> <synthetic folder> <out folder> [longest text, default 25]
+#   make_lists.py <real folders, with commas between> <synthetic folder> <out folder> [longest text, default 40]
 # Writes, in the form PaddleOCR trains from (path <TAB> text, paths from the out folder's parent):
 #   train_list.txt  val_list.txt   single lines no longer than the longest text
 #   held.txt                       the chats held back, for synth/make.py to leave alone
@@ -7,7 +7,7 @@
 #                                  whole of finding lines and reading them is judged by
 # Real chats are held back whole, so that no sentence is on both sides. Prints numbers only.
 import sys, json, os, random, collections
-real, synth, out = sys.argv[1], sys.argv[2], sys.argv[3]; longest = int(sys.argv[4]) if len(sys.argv) > 4 else 25
+real, synth, out = sys.argv[1], sys.argv[2], sys.argv[3]; longest = int(sys.argv[4]) if len(sys.argv) > 4 else 40
 random.seed(7); os.makedirs(out, exist_ok=True)
 base = os.path.dirname(os.path.abspath(out))
 REALS = real.split(',')
