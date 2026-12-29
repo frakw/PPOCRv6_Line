@@ -2,7 +2,9 @@
 
 The reader sends one piece of the screen at a time, the way it asks a vision model
 (`POST /v1/chat/completions`, the picture as a data URL in the message), and gets back the
-words in it. Nothing is kept and nothing leaves this program.
+words in it. Nothing is kept and nothing leaves this program. Beside the words the answer
+holds `confidence`: how sure the model is of them (0 to 1; the least sure line of a piece), so
+that a reader can mark what it should not trust. A reader that does not look for it loses nothing.
 
     PPOCR_MODEL   which models: PP-OCRv6_small (default), PP-OCRv6_tiny,
                     PP-OCRv6_medium, PP-OCRv5_mobile, PP-OCRv5_server
@@ -83,11 +85,16 @@ def joined(lines):
 
 
 def read(picture):
-    """The words in a picture, from the top down."""
+    """The words in a picture, from the top down, and how sure the model is of them.
+
+    How sure: the model's own number between 0 and 1 for a line, the least of them for a
+    piece of several lines; None where nothing was read.
+    """
     pixels = numpy.asarray(picture.convert("RGB"))[:, :, ::-1].copy()
     with TURN:
         if picture.height <= ONE_LINE:
-            return LINE.predict(input=pixels, batch_size=1)[0]["rec_text"].strip()
+            line = LINE.predict(input=pixels, batch_size=1)[0]
+            return line["rec_text"].strip(), float(line["rec_score"])
         found = WHOLE.predict(pixels)[0]
     lines = sorted(
         zip(found["rec_boxes"], found["rec_texts"]),
@@ -97,7 +104,8 @@ def read(picture):
             line[0][0],
         ),
     )
-    return joined(lines)
+    sure = [float(score) for text, score in zip(found["rec_texts"], found["rec_scores"]) if text.strip()]
+    return joined(lines), min(sure) if sure else None
 
 
 def picture_of(request):
@@ -133,12 +141,13 @@ class Handler(BaseHTTPRequestHandler):
             if picture is None:
                 return self.answer(400, {"error": "no picture in the request"})
             began = time.time()
-            text = read(picture)
+            text, sure = read(picture)
             self.answer(
                 200,
                 {
                     "model": MODEL,
                     "choices": [{"index": 0, "message": {"role": "assistant", "content": text}}],
+                    "confidence": None if sure is None else round(sure, 4),
                     "timings": {"seconds": round(time.time() - began, 3)},
                 },
             )
