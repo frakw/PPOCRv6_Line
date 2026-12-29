@@ -91,7 +91,10 @@ print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample
 | `collect/android_tree.py` | Collects from LINE on an Android reached with adb (UI tree + screenshots), leaving out what is covered or changed between two screenshots; chats with unread messages are not opened |
 | `collect/cut.py` | Cuts a message into its lines without a model: a bubble is of one colour and the rows between two lines are blank; the frame and round corners of the bubble are left out first |
 | `collect/cut_lines.py` | Turns real messages of several lines into single lines to train on, the labels laid back from the known text of the message |
-| `lists/make_lists.py` | Training and validation lists (PaddleOCR's format), whole chats held back |
+| `collect/screens.py` | The same pieces, cut from screens kept earlier (picture + UI tree); a model reads the pieces that are one line for certain to confirm that picture and tree belong together, and a screen where they do not is left out whole |
+| `collect/window_rows.py`, `align_rows.py`, `trim_edges.py` | Rows of LINE for Windows / Mac (one sentence to a message) cut into lines: the detector finds the lines, what was read is laid against the known text, lines with unsure ends are left out |
+| `collect/emoji_unlabelled.py` | Finds the pieces whose picture shows an emoji the label lacks (labels taken from the text of a web page do), and lists them in the folder's `excluded.txt`; deletes nothing |
+| `lists/make_lists.py`, `lists/build.sh` | Training and validation lists (PaddleOCR's format), whole chats held back; pieces listed in `excluded.txt` and lines with a character the model's dictionary lacks are left out; a source added since the last lists gets chats of its own held back, and a folder named with `:eval` is used to judge by only. `build.sh` runs these steps the same way each time |
 | `train/` | The `Dockerfile` of the training image and `train.sh` (train, evaluate, export with PaddleOCR's tools) |
 | `eval/` | `messages.py` judges single lines and whole messages (the results above); also judging through the service and errors by kind of character; numbers only, never the text of a chat |
 | `serve/` | The HTTP service above |

@@ -91,7 +91,10 @@ print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample
 | `collect/android_tree.py` | 從 adb 連著的 Android 上的 LINE 收集（畫面樹 + 截圖），略過被東西蓋住或兩次截圖間變動的部分；不開有未讀訊息的聊天 |
 | `collect/cut.py` | 不用模型切出一則訊息的每一行：泡泡是單一顏色，行與行之間是空白列；先去掉泡泡的邊框與圓角 |
 | `collect/cut_lines.py` | 把好幾行的真實訊息切成一行一行的訓練資料，標籤由訊息已知的全文對回來 |
-| `lists/make_lists.py` | 分成訓練與評分清單（PaddleOCR 格式），整個聊天一起保留 |
+| `collect/screens.py` | 同樣的小塊，但從先前留下的畫面（截圖 + 畫面樹）切出；用模型讀確定只有一行的小塊來確認截圖與畫面樹對得上，對不上的整個畫面不用 |
+| `collect/window_rows.py`、`align_rows.py`、`trim_edges.py` | LINE for Windows / Mac 的一列（一則訊息一句話）切成行：偵測模型找行、讀到的字對回已知的全文，兩端不確定的行不要 |
+| `collect/emoji_unlabelled.py` | 找出圖裡有表情符號、標註卻沒有的小塊（標註取自網頁文字時會這樣），寫進該資料夾的 `excluded.txt`；不刪資料 |
+| `lists/make_lists.py`、`lists/build.sh` | 分成訓練與評分清單（PaddleOCR 格式），整個聊天一起保留；略過 `excluded.txt` 列出的小塊與含有模型字典沒有的字元的行；新加入的來源會自動保留一部分聊天不參與訓練，資料夾名稱後加 `:eval` 則整個只用來評分。`build.sh` 把這些步驟照同一個方式跑一遍 |
 | `train/` | 訓練映像檔的 `Dockerfile` 與 `train.sh`（訓練、評分、匯出，用 PaddleOCR 自己的工具） |
 | `eval/` | `messages.py` 量單行與整則訊息（上面的成績）；另有透過服務評分、依字元種類分析錯誤的；只印數字，不印聊天內容 |
 | `serve/` | 上面那個 HTTP 服務 |
