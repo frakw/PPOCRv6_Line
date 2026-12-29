@@ -15,6 +15,11 @@
 # ADDED names the characters added to PaddleOCR's dictionary, one to a line, in the order they
 # were added (default train/added_signs.txt; `ADDED=` for PaddleOCR's own dictionary, which
 # v1.0 and v1.1 have). The model exported carries its dictionary in inference.yml.
+# SCALES names the sizes training draws its lines at, as [[width,height],...] (default PaddleOCR's
+# [[320,32],[320,48],[320,64]]). A line keeps its shape up to the width and is squeezed beyond,
+# so a line of more than about seven characters of Chinese is trained on squeezed; adding
+# [640,48] gives long lines a size they fit (a batch of it holds half as many lines). Not the
+# default: no model has been trained with it here yet.
 # FROM names the weights training starts from (default the pretrained ones; with ADDED set,
 # weights of the old dictionary must go through `widen` first). TRAIN names the list trained
 # on (default train_list.txt).
@@ -30,11 +35,15 @@ D=/im/data; W=/im/work; C=$W/rec.yml
 ADDED=${ADDED-train/added_signs.txt}; OWN=ppocr/utils/dict/ppocrv6_dict.txt
 # the dictionary: PaddleOCR's own with the added characters at its end
 $R bash -c "sed 's/\\(max_text_length:.*\\)25\$/\\1${LONGEST:-40}/' configs/rec/PP-OCRv6/PP-OCRv6_small_rec.yml > $C; cat $OWN ${ADDED:+/im/$ADDED} > $W/dict.txt"
+# Judging reads a line the way the service does: as wide as it is at 48 high, one line at a time.
+# PaddleOCR's own way squeezes every line into 320 wide, which a long line does not survive and
+# no reader of the exported model does (SQUEEZE=1 for that way, to compare with older numbers).
+[ -n "$SQUEEZE" ] || $R sed -i -e 's/^\( *\)image_shape: \[3, 48, 320\]$/&\n\1eval_mode: true/' -e 's/batch_size_per_card: 128$/batch_size_per_card: 1/' $C
 DICT="Global.character_dict_path=$W/dict.txt"
 DATA="$DICT Train.dataset.data_dir=$D/ Train.dataset.label_file_list=[$D/${LISTS:-lists}/${TRAIN:-train_list.txt}] Eval.dataset.data_dir=$D/ Eval.dataset.label_file_list=[$D/${LISTS:-lists}/${VAL:-val_list.txt}]"
 case $1 in
  eval) $R python3 tools/eval.py -c $C -o Global.pretrained_model=$2 Global.distributed=false $DATA ;;
- train) $R python3 tools/train.py -c $C -o Global.pretrained_model=${FROM:-$W/PP-OCRv6_small_rec_pretrained} Global.save_model_dir=$W/${OUT:-out} Global.epoch_num=$2 Global.distributed=false Global.eval_batch_step=[0,${EVERY:-500}] Global.save_epoch_step=100 Optimizer.lr.learning_rate=$3 Optimizer.lr.warmup_epoch=1 Train.loader.batch_size_per_card=$4 Train.sampler.first_bs=$4 $DATA ;;
+ train) $R python3 tools/train.py -c $C -o Global.pretrained_model=${FROM:-$W/PP-OCRv6_small_rec_pretrained} Global.save_model_dir=$W/${OUT:-out} Global.epoch_num=$2 Global.distributed=false Global.eval_batch_step=[0,${EVERY:-500}] Global.save_epoch_step=100 Optimizer.lr.learning_rate=$3 Optimizer.lr.warmup_epoch=1 Train.loader.batch_size_per_card=$4 Train.sampler.first_bs=$4 ${SCALES:+Train.sampler.scales=$SCALES} $DATA ;;
  export) $R python3 tools/export_model.py -c $C -o $DICT Global.pretrained_model=$2 Global.save_inference_dir=$3 ;;
  widen) $R python3 /im/train/widen.py $OWN $W/dict.txt $2 $3 ;;
  *) sed -n 2,20p "$0" ;;

@@ -94,6 +94,8 @@ print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample
 | `collect/screens.py` | The same pieces, cut from screens kept earlier (picture + UI tree); a model reads the pieces that are one line for certain to confirm that picture and tree belong together, and a screen where they do not is left out whole |
 | `collect/window_rows.py`, `align_rows.py`, `trim_edges.py` | Rows of LINE for Windows / Mac (one sentence to a message) cut into lines: the detector finds the lines, what was read is laid against the known text, lines with unsure ends are left out |
 | `collect/line_emoji.py` | Whether a name in brackets in a label is one of LINE's own emoji or typed letters, decided by the picture and written to the folder's `line_emoji.txt` |
+| `collect/line_emoji_pictures.py` | Cuts the small picture out of pieces whose label names one of LINE's own emoji, for `synth/make_added.py` to paste into drawn lines (the pictures stay on the machine and are not published) |
+| `synth/make_added.py` | Draws lines for the added characters that are no emoji (Bopomofo, parts of faces drawn with letters, fancy alphabets and so on), and lines with a picture of one of LINE's emoji pasted in |
 | `train/widen.py`, `train/added_signs.txt` | The characters added to the dictionary, and what widens the output of a trained model for them |
 | `collect/emoji_unlabelled.py` | Finds the pieces whose picture shows an emoji the label lacks (labels taken from the text of a web page do), and lists them in the folder's `excluded.txt`; deletes nothing |
 | `lists/make_lists.py`, `lists/build.sh` | Training and validation lists (PaddleOCR's format), whole chats held back; pieces listed in `excluded.txt` and lines with a character the model's dictionary lacks are left out; a source added since the last lists gets chats of its own held back, and a folder named with `:eval` is used to judge by only. `build.sh` runs these steps the same way each time |
@@ -127,17 +129,28 @@ Synthetic lines alone work too: give `make_lists.py` a folder with an empty `dat
 
 What is ready for the next version; v1.1 as published is not touched and has the dictionary it had.
 
-* **36 characters are added to the dictionary**, listed in `train/added_signs.txt` and put after the last character of PP-OCRv6's own, so every character it had keeps its number. 35 of them are emoji that real chat screens show and the dictionary lacked (U+1F923, U+1F979, U+1F972, U+1F914 among them). Training passes over a character of a label that the dictionary lacks, which teaches the model to see it and write nothing; that is why the versions so far cannot read these emoji.
+* **122 characters are added to the dictionary** (18,830 in all), listed in `train/added_signs.txt` and put after the last of PP-OCRv6's own, so no character there was changes its number. A character of a label that the dictionary lacks is passed over in training, which teaches the model to see it and write nothing; that is why the earlier versions cannot read them.
+  * 35 emoji seen on real chat screens and missing from the dictionary (U+1F923, U+1F979, U+1F972, U+1F914 among them).
+  * 1 sign, U+FFFC (see the next point).
+  * All 37 letters of Bopomofo (U+3105–U+3129) and the tone marks ˊ ˇ ˋ ˙ ˉ: the dictionary had none of them, and chats in Taiwan are full of them ("好ㄉ", "ㄏㄏ").
+  * 44 more characters seen on real screens: parts of faces drawn with letters (д, ฅ, ՞, ＾, ｀ and others), signs of frames used for drawing (︻╦╤), letters of mathematics used as a fancy alphabet (𝐘𝐞𝐥𝐨𝐰, ℂ𝕄𝕒𝕖𝕙𝕚𝕞𝕣𝕤𝕥𝕪: only those that were seen), ⋯, ‼, ［］, ｡, the Korean letters ㅁ and ㅋ, three rare Chinese characters.
+  * Not added: U+2800 (the blank of Braille, which shows nothing; lines with it are not trained on); combining marks, characters without width and the skin tones of emoji (they show nothing by themselves, and in a label they are only passed over).
+* **Synthetic lines for these characters**: `synth/make_added.py` makes 250 lines for each (in Android's fonts; 80 more for each of the 57 that the Mac's PingFang holds), Bopomofo the ways it is written in chats: one letter in place of a character, the same letter over and over, syllables spelled out with their tones. Microsoft JhengHei, the font of Windows, was not used (no file of it to draw with).
+* **Synthetic lines for LINE's emoji**: only about a hundred real lines hold U+FFFC, so 65 small pictures of LINE's emoji (31 different ones) were cut from the collected screens (`collect/line_emoji_pictures.py`) and pasted into 2,600 drawn lines. The pictures come from private chat screens and are not published; they are few kinds, and an emoji without colour cannot be cut this way, so how well the model knows an emoji it has not seen is not known.
 * **One of LINE's own emoji is read as one sign, U+FFFC** (OBJECT REPLACEMENT CHARACTER). On screen it is a small picture with no Unicode character of its own; Android's UI tree writes its name in brackets (as in `(moon grin)`), Windows and Mac give U+FFFC. The model does not tell which emoji it is: it writes one U+FFFC for any of them. Brackets somebody typed are left as they are: `collect/line_emoji.py` decides by the picture (where the letters can be read, they were typed).
 * **For programs that use the model**: the dictionary travels with the model, in `character_dict` of `model/inference.yml`; loaded through PaddleOCR or this project's service the new one is used without a change to the program. A copy of the dictionary kept elsewhere must be replaced. A U+FFFC in the output says "one of LINE's own emoji is here": show it as whatever you like (`[emoji]`, say) or keep it; most fonts have no glyph for it, so shown as it is it may be blank or a box.
 * Training goes on from v1.1's weights: `train/widen.py` widens the output (every row there was stays where it was; a new character begins as the average of the emoji the model knows, and less likely than they are), so that widened and not yet trained the model reads exactly what v1.1 reads.
 
 ```bash
-bash lists/build.sh lists6 lists5                              # the lists; REAL, SYNTH, CHECK: see the head of build.sh
+bash lists/build.sh lists7 lists6                              # the lists; REAL, SYNTH, CHECK: see the head of build.sh
 bash train/train.sh widen /im/work/v1.1 /im/work/v1.1-wide      # work/v1.1.pdparams: the training weights of v1.1
-LISTS=lists6 FROM=/im/work/v1.1-wide OUT=out5 EVERY=1000 bash train/train.sh train 6 0.00005 128
-LISTS=lists6 bash train/train.sh export /im/work/out5/best_accuracy /im/work/infer5
+LISTS=lists7 FROM=/im/work/v1.1-wide OUT=out5 EVERY=1000 bash train/train.sh train 6 0.00005 128
+LISTS=lists7 bash train/train.sh export /im/work/out5/best_accuracy /im/work/infer5
 ```
+
+**Judging now reads the way the service does.** PaddleOCR's training configuration squeezes every line into 320×48 when it judges, which flattens a long line; the exported model, in use, reads a line in its own shape. `train/train.sh` now judges in the line's own shape, one line at a time, so the numbers are what a user gets (`SQUEEZE=1` brings the old way back, to compare). The same v1.1 on the same held-back lines: Chrome cut lines 77.6 % → 91.6 %, the new Windows lines 95.1 % → 97.6 %, all held-back lines 97.0 % → 98.3 %. Numbers in the tables above that were taken while training are of the old way.
+
+Training itself still follows PaddleOCR (a line wider than 320 is squeezed). `SCALES='[[320,32],[320,48],[320,64],[640,48]]'` gives long lines one more size, which they fit; it runs, but no whole model has been trained with it yet, so it is not the default.
 
 ## Licence
 

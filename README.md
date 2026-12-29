@@ -94,6 +94,8 @@ print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample
 | `collect/screens.py` | 同樣的小塊，但從先前留下的畫面（截圖 + 畫面樹）切出；用模型讀確定只有一行的小塊來確認截圖與畫面樹對得上，對不上的整個畫面不用 |
 | `collect/window_rows.py`、`align_rows.py`、`trim_edges.py` | LINE for Windows / Mac 的一列（一則訊息一句話）切成行：偵測模型找行、讀到的字對回已知的全文，兩端不確定的行不要 |
 | `collect/line_emoji.py` | 標註裡括號中的名稱是 LINE 自己的表情還是打出來的字，由圖片判斷，寫進該資料夾的 `line_emoji.txt` |
+| `collect/line_emoji_pictures.py` | 從標註裡有 LINE 表情的畫面片段切出那張小圖，給 `synth/make_added.py` 貼進合成的行（圖只留在本機，不發佈） |
+| `synth/make_added.py` | 為加進字典的非表情字元畫合成的行（注音、顏文字的零件、花體字母等），以及貼上 LINE 表情小圖的行 |
 | `train/widen.py`、`train/added_signs.txt` | 加進字典的字元，以及把已訓練模型的輸出層加寬成新字典的程式 |
 | `collect/emoji_unlabelled.py` | 找出圖裡有表情符號、標註卻沒有的小塊（標註取自網頁文字時會這樣），寫進該資料夾的 `excluded.txt`；不刪資料 |
 | `lists/make_lists.py`、`lists/build.sh` | 分成訓練與評分清單（PaddleOCR 格式），整個聊天一起保留；略過 `excluded.txt` 列出的小塊與含有模型字典沒有的字元的行；新加入的來源會自動保留一部分聊天不參與訓練，資料夾名稱後加 `:eval` 則整個只用來評分。`build.sh` 把這些步驟照同一個方式跑一遍 |
@@ -127,17 +129,28 @@ docker run --rm -v "$PWD":/w -e PPOCR_REC_DIR=/w/model ppocrv6-line python /w/ev
 
 以下是為下一版準備好的做法；已發佈的 v1.1 不受影響，仍是原本的字典。
 
-* **字典加了 36 個字元**，列在 `train/added_signs.txt`，接在 PP-OCRv6 原字典的最後面，所以原有字元的編號不變。其中 35 個是真實聊天畫面裡出現、原字典卻沒有的表情符號（例如 U+1F923、U+1F979、U+1F972、U+1F914）。訓練時標註裡字典沒有的字元會被直接略過，等於教模型「看到也不要寫」，所以以前的版本讀不出這些表情符號。
+* **字典加了 122 個字元**（共 18,830 個），列在 `train/added_signs.txt`，接在 PP-OCRv6 原字典的最後面，所以原有字元的編號不變。訓練時標註裡字典沒有的字元會被直接略過，等於教模型「看到也不要寫」，所以以前的版本讀不出它們。
+  * 35 個表情符號：真實聊天畫面裡出現、原字典卻沒有的（例如 U+1F923、U+1F979、U+1F972、U+1F914）。
+  * 1 個代表字元 U+FFFC（見下一點）。
+  * 注音符號整組 37 個（U+3105–U+3129）與聲調 ˊ ˇ ˋ ˙ ˉ：原字典完全沒有注音，而台灣的聊天裡常見（「好ㄉ」「ㄏㄏ」）。
+  * 另外 44 個在真實畫面裡出現過的字元：顏文字的零件（д、ฅ、՞、＾、｀ 等）、畫圖用的框線字元（︻╦╤）、當花體字用的數學字母（𝐘𝐞𝐥𝐨𝐰、ℂ𝕄𝕒𝕖𝕙𝕚𝕞𝕣𝕤𝕥𝕪，只有出現過的那幾個）、⋯、‼、［］、｡、韓文字母 ㅁㅋ、三個少見的漢字。
+  * 沒有加的：U+2800（點字的空白，畫面上什麼都沒有，含它的行不用來訓練）；組合用的附加符號、零寬字元與膚色修飾符（本身不單獨顯示，標註裡有也只是被略過）。
+* **這些新字元的合成資料**：`synth/make_added.py` 讓每個字元各當 250 行的主角（Android 的字型，另用 Mac 的 PingFang 畫了其中字型有的 57 個各 80 行），注音照聊天裡的寫法：一個字母代替一個字、同一個字母連打、拼出來帶聲調的音節。Windows 的微軟正黑體沒有用到（沒有可用的字型檔）。
+* **LINE 表情的合成資料**：真實的行裡帶 U+FFFC 的只有約一百行，所以從收集到的畫面切出 65 張 LINE 表情的小圖（31 種，`collect/line_emoji_pictures.py`），貼進合成的行裡共 2,600 行。這些小圖來自私人聊天畫面，不發佈；種類不多，而且沒有顏色的表情切不出來，所以模型對沒看過的表情認得多少還不知道。
 * **LINE 自己的表情（表情貼）讀成一個代表字元 U+FFFC**（OBJECT REPLACEMENT CHARACTER）。畫面上那是一張小圖，沒有對應的 Unicode 字元；Android 的畫面樹把它寫成括號裡的名稱（像 `(moon grin)`），Windows 與 Mac 給的就是 U+FFFC。模型不分辨是哪一個表情，一律輸出一個 U+FFFC。使用者真的打出來的括號文字不會被換掉：`collect/line_emoji.py` 用圖片判斷（讀得出那些字母的就是打的字）。
 * **使用模型的程式要注意**：字典跟著模型放在 `model/inference.yml` 的 `character_dict` 裡，用 PaddleOCR 或本專案的服務載入就會自動用到新的，不需要改程式；若你自己另外放了一份字典檔，要換成新的。輸出裡的 U+FFFC 表示「這裡有一個 LINE 表情」，顯示時可以換成你想要的記號（例如 `[表情]`），也可以原樣保留；多數字型沒有它的字形，直接顯示可能是空白或方框。
 * 從 v1.1 的權重接著訓練：`train/widen.py` 把輸出層加寬（原有的每一列留在原位，新字元從已認得的表情符號的平均開始，並且起始機率較低），所以加寬後、訓練前，模型讀的結果與 v1.1 完全相同。
 
 ```bash
-bash lists/build.sh lists6 lists5                              # 清單；REAL、SYNTH、CHECK 見 build.sh 開頭
+bash lists/build.sh lists7 lists6                              # 清單；REAL、SYNTH、CHECK 見 build.sh 開頭
 bash train/train.sh widen /im/work/v1.1 /im/work/v1.1-wide      # work/v1.1.pdparams 是 v1.1 的訓練權重
-LISTS=lists6 FROM=/im/work/v1.1-wide OUT=out5 EVERY=1000 bash train/train.sh train 6 0.00005 128
-LISTS=lists6 bash train/train.sh export /im/work/out5/best_accuracy /im/work/infer5
+LISTS=lists7 FROM=/im/work/v1.1-wide OUT=out5 EVERY=1000 bash train/train.sh train 6 0.00005 128
+LISTS=lists7 bash train/train.sh export /im/work/out5/best_accuracy /im/work/infer5
 ```
+
+**評分改成照服務的讀法。** PaddleOCR 的訓練設定在評分時把每一行都壓進 320×48，長的行被壓扁；匯出的模型在使用時卻是照原本的長寬比讀。`train/train.sh` 現在評分時也照原本的長寬比、一次一行，所以數字就是使用者會得到的（`SQUEEZE=1` 可以換回舊的算法來對照）。同一個 v1.1、同一批留出來的行：Chrome 切行 77.6 % → 91.6 %，Windows 新收的 95.1 % → 97.6 %，全部留出的行 97.0 % → 98.3 %。上面各表的數字若是訓練時評的，是舊算法。
+
+訓練本身仍照 PaddleOCR 的做法（行寬超過 320 就壓扁）。`SCALES='[[320,32],[320,48],[320,64],[640,48]]'` 可以多給長的行一個放得下的尺寸，程式跑得起來，但還沒有用它訓練過完整的模型，所以不是預設。
 
 ## 授權
 
