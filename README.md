@@ -93,6 +93,8 @@ print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample
 | `collect/cut_lines.py` | 把好幾行的真實訊息切成一行一行的訓練資料，標籤由訊息已知的全文對回來 |
 | `collect/screens.py` | 同樣的小塊，但從先前留下的畫面（截圖 + 畫面樹）切出；用模型讀確定只有一行的小塊來確認截圖與畫面樹對得上，對不上的整個畫面不用 |
 | `collect/window_rows.py`、`align_rows.py`、`trim_edges.py` | LINE for Windows / Mac 的一列（一則訊息一句話）切成行：偵測模型找行、讀到的字對回已知的全文，兩端不確定的行不要 |
+| `collect/line_emoji.py` | 標註裡括號中的名稱是 LINE 自己的表情還是打出來的字，由圖片判斷，寫進該資料夾的 `line_emoji.txt` |
+| `train/widen.py`、`train/added_signs.txt` | 加進字典的字元，以及把已訓練模型的輸出層加寬成新字典的程式 |
 | `collect/emoji_unlabelled.py` | 找出圖裡有表情符號、標註卻沒有的小塊（標註取自網頁文字時會這樣），寫進該資料夾的 `excluded.txt`；不刪資料 |
 | `lists/make_lists.py`、`lists/build.sh` | 分成訓練與評分清單（PaddleOCR 格式），整個聊天一起保留；略過 `excluded.txt` 列出的小塊與含有模型字典沒有的字元的行；新加入的來源會自動保留一部分聊天不參與訓練，資料夾名稱後加 `:eval` 則整個只用來評分。`build.sh` 把這些步驟照同一個方式跑一遍 |
 | `train/` | 訓練映像檔的 `Dockerfile` 與 `train.sh`（訓練、評分、匯出，用 PaddleOCR 自己的工具） |
@@ -120,6 +122,22 @@ docker run --rm -v "$PWD":/w -e PPOCR_REC_DIR=/w/model ppocrv6-line python /w/ev
 ```
 
 只有合成資料也能跑：`make_lists.py` 的真實資料夾給一個只有空 `data.jsonl` 的資料夾即可。合成器需要 `/usr/share/dict/words`。
+
+## 下一版：較大的字典與 LINE 表情的代表字元（尚未訓練）
+
+以下是為下一版準備好的做法；已發佈的 v1.1 不受影響，仍是原本的字典。
+
+* **字典加了 36 個字元**，列在 `train/added_signs.txt`，接在 PP-OCRv6 原字典的最後面，所以原有字元的編號不變。其中 35 個是真實聊天畫面裡出現、原字典卻沒有的表情符號（例如 U+1F923、U+1F979、U+1F972、U+1F914）。訓練時標註裡字典沒有的字元會被直接略過，等於教模型「看到也不要寫」，所以以前的版本讀不出這些表情符號。
+* **LINE 自己的表情（表情貼）讀成一個代表字元 U+FFFC**（OBJECT REPLACEMENT CHARACTER）。畫面上那是一張小圖，沒有對應的 Unicode 字元；Android 的畫面樹把它寫成括號裡的名稱（像 `(moon grin)`），Windows 與 Mac 給的就是 U+FFFC。模型不分辨是哪一個表情，一律輸出一個 U+FFFC。使用者真的打出來的括號文字不會被換掉：`collect/line_emoji.py` 用圖片判斷（讀得出那些字母的就是打的字）。
+* **使用模型的程式要注意**：字典跟著模型放在 `model/inference.yml` 的 `character_dict` 裡，用 PaddleOCR 或本專案的服務載入就會自動用到新的，不需要改程式；若你自己另外放了一份字典檔，要換成新的。輸出裡的 U+FFFC 表示「這裡有一個 LINE 表情」，顯示時可以換成你想要的記號（例如 `[表情]`），也可以原樣保留；多數字型沒有它的字形，直接顯示可能是空白或方框。
+* 從 v1.1 的權重接著訓練：`train/widen.py` 把輸出層加寬（原有的每一列留在原位，新字元從已認得的表情符號的平均開始，並且起始機率較低），所以加寬後、訓練前，模型讀的結果與 v1.1 完全相同。
+
+```bash
+bash lists/build.sh lists6 lists5                              # 清單；REAL、SYNTH、CHECK 見 build.sh 開頭
+bash train/train.sh widen /im/work/v1.1 /im/work/v1.1-wide      # work/v1.1.pdparams 是 v1.1 的訓練權重
+LISTS=lists6 FROM=/im/work/v1.1-wide OUT=out5 EVERY=1000 bash train/train.sh train 6 0.00005 128
+LISTS=lists6 bash train/train.sh export /im/work/out5/best_accuracy /im/work/infer5
+```
 
 ## 授權
 

@@ -14,10 +14,18 @@
 # then left out of the lists (training passes such a character over in the label, which teaches
 # the model to pass over what it sees). To read such characters the model needs a larger
 # dictionary; leaving the lines out only stops it from learning to skip them. Needs PyYAML.
+# ADDED may name a file of characters added to that dictionary (train/added_signs.txt), one to a
+# line: they count as signs the model has.
+# LINE_EMOJI says what becomes of a line with one of LINE's own emoji. The picture shows a small
+# image there; the label has what the app tells in its place: on Android its name in brackets,
+# as in "(moon grin)", on Windows and Mac U+FFFC. `sign` (the default) writes one U+FFFC for
+# each, which the model then needs as a sign (ADDED); brackets somebody typed stay, and which
+# is which the folder's line_emoji.txt says (collect/line_emoji.py; a piece it does not name is
+# left out). `out` leaves every such line out.
 # A real folder given with `:eval` after its name is held back whole: a source to judge by only.
 # With a held.txt already in the out folder its chats stay held back, and a folder none of whose
 # chats is in it (a source added since) gets chats of its own held back, the same way.
-import sys, json, os, random, collections, unicodedata
+import sys, json, os, re, random, collections, unicodedata
 real, synth, out = sys.argv[1], sys.argv[2], sys.argv[3]; longest = int(sys.argv[4]) if len(sys.argv) > 4 else 40
 random.seed(7); os.makedirs(out, exist_ok=True)
 base = os.path.dirname(os.path.abspath(out))
@@ -79,10 +87,26 @@ for chat, size in ([] if kept is not None else sorted(((c, z) for c, z in sizes.
 squash = lambda t: ''.join(t.split())
 held_words = {squash(r['text']) for r in rows if r['chat'] in held and len(squash(r['text'])) >= 4}
 clean = lambda t: t.replace('\t', ' ').replace('\u202f', ' ').strip()
+LINE_EMOJI = os.environ.get('LINE_EMOJI', 'sign'); NAMED = re.compile(r'\(([a-z][a-z ]{1,20})\)'); SIGN = '\ufffc'
+told = {}
+for folder in REALS:
+    if os.path.exists(folder + '/line_emoji.txt'):
+        for l in open(folder + '/line_emoji.txt', encoding='utf-8'):
+            if '\t' in l: told[(folder, l.split('\t')[0])] = l.rstrip('\n').split('\t')[1]
+def line_emoji(r):
+    # the row with its label as the lists take it, or None where the line is left out
+    names = NAMED.findall(r['text'])
+    if not names and SIGN not in r['text']: return r
+    if LINE_EMOJI != 'sign': return None
+    if not names: return r
+    marks = iter(told.get((r['folder'], r['file']), ''))
+    if len(told.get((r['folder'], r['file']), '')) != len(names): count['real: a name in brackets nobody looked at, left out'] += 1; return None
+    return dict(r, text=NAMED.sub(lambda m: SIGN if next(marks) == 'e' else m.group(0), r['text']))
 signs = None
 if os.environ.get('DICT'):
     import yaml
     signs = set(yaml.safe_load(open(os.environ['DICT'], encoding='utf-8'))['PostProcess']['character_dict']) | {' '}
+    if os.environ.get('ADDED'): signs |= set(open(os.environ['ADDED'], encoding='utf-8').read().split('\n')) - {''}
 # (what joins or tints emoji and other marks that show nothing by themselves are no loss)
 unknown = lambda t: signs is not None and any(c not in signs and unicodedata.category(c) not in ('Mn', 'Me', 'Cf', 'Sk') for c in clean(t))
 count = collections.Counter(); lists = {'train': [], 'val': []}
@@ -91,6 +115,9 @@ with open(out + '/eval_real.jsonl', 'w') as ev:
         side = 'val' if r['chat'] in held else 'train'
         if side == 'val': ev.write(json.dumps({k: v for k, v in dict(r, file=rel(r['folder'], r['file'])).items() if k != 'folder'}, ensure_ascii=False) + '\n'); count['eval_real pieces'] += 1
         if not single(r): count[f'real {side}: several lines, not for the lists'] += 1; continue
+        r = line_emoji(r)
+        if r is None: count[f"real {side}: one of LINE's own emoji, left out"] += 1; continue
+        count[f"real {side}: lines with LINE's own emoji written as one sign"] += SIGN in r['text']
         if len(clean(r['text'])) > longest: count[f'real {side}: one line but longer than {longest}'] += 1; continue
         if unknown(r['text']): count[f'real {side}: a character the model has no sign for, left out'] += 1; continue
         if side == 'train' and squash(r['text']) in held_words: count['real train: says what a held-back piece says, left out'] += 1; continue

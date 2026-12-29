@@ -93,6 +93,8 @@ print(model.predict(input="sample.png", batch_size=1)[0]["rec_text"])   # sample
 | `collect/cut_lines.py` | Turns real messages of several lines into single lines to train on, the labels laid back from the known text of the message |
 | `collect/screens.py` | The same pieces, cut from screens kept earlier (picture + UI tree); a model reads the pieces that are one line for certain to confirm that picture and tree belong together, and a screen where they do not is left out whole |
 | `collect/window_rows.py`, `align_rows.py`, `trim_edges.py` | Rows of LINE for Windows / Mac (one sentence to a message) cut into lines: the detector finds the lines, what was read is laid against the known text, lines with unsure ends are left out |
+| `collect/line_emoji.py` | Whether a name in brackets in a label is one of LINE's own emoji or typed letters, decided by the picture and written to the folder's `line_emoji.txt` |
+| `train/widen.py`, `train/added_signs.txt` | The characters added to the dictionary, and what widens the output of a trained model for them |
 | `collect/emoji_unlabelled.py` | Finds the pieces whose picture shows an emoji the label lacks (labels taken from the text of a web page do), and lists them in the folder's `excluded.txt`; deletes nothing |
 | `lists/make_lists.py`, `lists/build.sh` | Training and validation lists (PaddleOCR's format), whole chats held back; pieces listed in `excluded.txt` and lines with a character the model's dictionary lacks are left out; a source added since the last lists gets chats of its own held back, and a folder named with `:eval` is used to judge by only. `build.sh` runs these steps the same way each time |
 | `train/` | The `Dockerfile` of the training image and `train.sh` (train, evaluate, export with PaddleOCR's tools) |
@@ -120,6 +122,22 @@ docker run --rm -v "$PWD":/w -e PPOCR_REC_DIR=/w/model ppocrv6-line python /w/ev
 ```
 
 Synthetic lines alone work too: give `make_lists.py` a folder with an empty `data.jsonl` as the real one. The generator needs `/usr/share/dict/words`.
+
+## Next version: a larger dictionary and one sign for LINE's own emoji (not trained yet)
+
+What is ready for the next version; v1.1 as published is not touched and has the dictionary it had.
+
+* **36 characters are added to the dictionary**, listed in `train/added_signs.txt` and put after the last character of PP-OCRv6's own, so every character it had keeps its number. 35 of them are emoji that real chat screens show and the dictionary lacked (U+1F923, U+1F979, U+1F972, U+1F914 among them). Training passes over a character of a label that the dictionary lacks, which teaches the model to see it and write nothing; that is why the versions so far cannot read these emoji.
+* **One of LINE's own emoji is read as one sign, U+FFFC** (OBJECT REPLACEMENT CHARACTER). On screen it is a small picture with no Unicode character of its own; Android's UI tree writes its name in brackets (as in `(moon grin)`), Windows and Mac give U+FFFC. The model does not tell which emoji it is: it writes one U+FFFC for any of them. Brackets somebody typed are left as they are: `collect/line_emoji.py` decides by the picture (where the letters can be read, they were typed).
+* **For programs that use the model**: the dictionary travels with the model, in `character_dict` of `model/inference.yml`; loaded through PaddleOCR or this project's service the new one is used without a change to the program. A copy of the dictionary kept elsewhere must be replaced. A U+FFFC in the output says "one of LINE's own emoji is here": show it as whatever you like (`[emoji]`, say) or keep it; most fonts have no glyph for it, so shown as it is it may be blank or a box.
+* Training goes on from v1.1's weights: `train/widen.py` widens the output (every row there was stays where it was; a new character begins as the average of the emoji the model knows, and less likely than they are), so that widened and not yet trained the model reads exactly what v1.1 reads.
+
+```bash
+bash lists/build.sh lists6 lists5                              # the lists; REAL, SYNTH, CHECK: see the head of build.sh
+bash train/train.sh widen /im/work/v1.1 /im/work/v1.1-wide      # work/v1.1.pdparams: the training weights of v1.1
+LISTS=lists6 FROM=/im/work/v1.1-wide OUT=out5 EVERY=1000 bash train/train.sh train 6 0.00005 128
+LISTS=lists6 bash train/train.sh export /im/work/out5/best_accuracy /im/work/infer5
+```
 
 ## Licence
 
