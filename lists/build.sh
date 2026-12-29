@@ -15,6 +15,8 @@
 #   LONGEST the longest line in characters (default 40; give train.sh the same)
 #   ADDED   the characters added to the model's dictionary (default train/added_signs.txt);
 #           lines with a character that is neither in the dictionary nor among these are left out
+#   ALLOWED the characters known to be left out of the dictionary (default lists/outside_allowed.txt);
+#           a line lost to any other character fails the build (lists/check.py, the gate at the end)
 #   LINE_EMOJI  `sign` (default): each of LINE's own emoji is written as U+FFFC in the label,
 #           told from typed brackets by collect/line_emoji.py; `out`: such lines are left out
 #
@@ -44,3 +46,5 @@ mkdir -p "$OUT"
 if [ -n "$PREV" ] && [ ! -e "$OUT/held.txt" ]; then cp "$PREV/held.txt" "$OUT/held.txt"; fi
 DICT=${DICT-model/inference.yml} ADDED=${ADDED-train/added_signs.txt} LINE_EMOJI=${LINE_EMOJI:-sign} python3 lists/make_lists.py "$REAL" "$SYNTH" "$OUT" "${LONGEST:-40}"
 wc -l "$OUT"/*.txt | sed "s#$OUT/##"
+# the gate: the build fails here, with counts, where the labels do (lists/check.py)
+DICT=${DICT-model/inference.yml} ADDED=${ADDED-train/added_signs.txt} python3 lists/check.py "$OUT"

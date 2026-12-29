@@ -3,6 +3,7 @@
 # Writes, in the form PaddleOCR trains from (path <TAB> text, paths from the out folder's parent):
 #   train_list.txt  val_list.txt   single lines no longer than the longest text
 #   held.txt                       the chats held back, for synth/make.py to leave alone
+#   outside.txt                    the characters no sign stands for (code point, lines left out for it)
 #   eval_real.jsonl                every real piece of the chats held back, lines or not: what the
 #                                  whole of finding lines and reading them is judged by
 # Real chats are held back whole, so that no sentence is on both sides. Prints numbers only.
@@ -86,7 +87,13 @@ for chat, size in ([] if kept is not None else sorted(((c, z) for c, z in sizes.
 # a line of at least four characters that says what a held-back piece says is left out of training.
 squash = lambda t: ''.join(t.split())
 held_words = {squash(r['text']) for r in rows if r['chat'] in held and len(squash(r['text'])) >= 4}
-clean = lambda t: t.replace('\t', ' ').replace('\u202f', ' ').strip()
+# Characters drawn like another that the dictionary holds are written as that one: a reader of
+# pictures cannot tell them apart, and given both it writes the rarer one where the common one
+# stands (a first run did: U+FE31 for every vertical bar, U+FF61 for the full stop). Measured by
+# the shapes in the fonts used; the letters of Bopomofo that resemble rare characters stay.
+ALIKE = str.maketrans({'\u22ef': '\u2026', '\u3127': '\u4e00', '\ufe31': '\uff5c', '\uff61': '\u3002', '\uff40': '`', '\uff3b': '[', '\uff3d': ']',
+                       '\uff3e': '^', '\u203c': '!!', '\u7ff6': '\u7ff1'})
+clean = lambda t: t.replace('\t', ' ').replace('\u202f', ' ').strip().translate(ALIKE)
 LINE_EMOJI = os.environ.get('LINE_EMOJI', 'sign'); NAMED = re.compile(r'\(([a-z][a-z ]{1,20})\)'); SIGN = '\ufffc'
 told = {}
 for folder in REALS:
@@ -108,7 +115,9 @@ if os.environ.get('DICT'):
     signs = set(yaml.safe_load(open(os.environ['DICT'], encoding='utf-8'))['PostProcess']['character_dict']) | {' '}
     if os.environ.get('ADDED'): signs |= set(open(os.environ['ADDED'], encoding='utf-8').read().split('\n')) - {''}
 # (what joins or tints emoji and other marks that show nothing by themselves are no loss)
-unknown = lambda t: signs is not None and any(c not in signs and unicodedata.category(c) not in ('Mn', 'Me', 'Cf', 'Sk') for c in clean(t))
+lacking = lambda t: {c for c in clean(t) if c not in signs and unicodedata.category(c) not in ('Mn', 'Me', 'Cf', 'Sk')} if signs is not None else set()
+unknown = lambda t: bool(lacking(t))
+outside = collections.Counter()      # the characters no sign stands for, by the lines lost to each: lists/check.py reads them
 count = collections.Counter(); lists = {'train': [], 'val': []}
 with open(out + '/eval_real.jsonl', 'w') as ev:
     for r in rows:
@@ -119,7 +128,7 @@ with open(out + '/eval_real.jsonl', 'w') as ev:
         if r is None: count[f"real {side}: one of LINE's own emoji, left out"] += 1; continue
         count[f"real {side}: lines with LINE's own emoji written as one sign"] += SIGN in r['text']
         if len(clean(r['text'])) > longest: count[f'real {side}: one line but longer than {longest}'] += 1; continue
-        if unknown(r['text']): count[f'real {side}: a character the model has no sign for, left out'] += 1; continue
+        if unknown(r['text']): count[f'real {side}: a character the model has no sign for, left out'] += 1; outside.update(lacking(r['text'])); continue
         if side == 'train' and squash(r['text']) in held_words: count['real train: says what a held-back piece says, left out'] += 1; continue
         lists[side].append(f"{rel(r['folder'], r['file'])}\t{clean(r['text'])}"); count[f'real {side} lines'] += 1; count[f"  from {os.path.basename(r['folder'].rstrip('/'))} ({side})"] += 1
 for one in synth.split(','):
@@ -127,7 +136,7 @@ for one in synth.split(','):
         r = json.loads(l)
         if r.get('lines', 1) != 1 or '\n' in r['text'] or not clean(r['text']): continue
         if len(clean(r['text'])) > longest: count[f'synthetic: longer than {longest}'] += 1; continue
-        if unknown(r['text']): count['synthetic: a character the model has no sign for, left out'] += 1; continue
+        if unknown(r['text']): count['synthetic: a character the model has no sign for, left out'] += 1; outside.update(lacking(r['text'])); continue
         side = 'val' if random.random() < 0.03 else 'train'
         lists[side].append(f"{rel(one, r['file'])}\t{clean(r['text'])}"); count[f'synthetic {side} lines'] += 1
 for side, lines in lists.items():
@@ -137,6 +146,7 @@ by = collections.defaultdict(list)
 for l in lists['val']:
     by[l.split('/')[0] if not l.startswith('synth') else 'synth'].append(l)
 for source, lines in by.items(): open(f'{out}/val_{source}.txt', 'w').write('\n'.join(lines) + '\n'); print(f'  val_{source}.txt: {len(lines)}')
+open(out + '/outside.txt', 'w').write(''.join(f'U+{ord(c):04X}\t{n}\n' for c, n in sorted(outside.items())))
 open(out + '/held.txt', 'w').write('\n'.join(sorted(held)) + '\n')
 print('pieces of chats left out of training:', left)
 for source, number in sorted(excluded.items()): print(f'pieces of {source} whose label does not say what the picture shows, left out:', number)

@@ -1,0 +1,12 @@
+# Characters known to be left out of the dictionary: a line that holds one is not trained on
+# or judged by. One code point to a line (U+XXXX), the reason after a #.
+U+2800   # the blank of Braille: shows nothing on screen
+U+52BB   # seven rare Chinese characters that only the generator of synthetic lines writes
+U+59C5   #   (never seen on a real screen)
+U+5105
+U+8AA7
+U+71F8
+U+9DB8
+U+8A68
+U+1F90F  # two emoji first seen after this round's dictionary was fixed (3 real lines):
+U+1FAE5  #   to be added in the next round
