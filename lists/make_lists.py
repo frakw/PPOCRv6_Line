@@ -11,6 +11,7 @@
 #   left_out.txt   chats that take no part (official accounts and the like)
 #   excluded.txt   pieces (file names) whose label is known not to say what the picture shows;
 #                  they take no part in training or in judging (collect/emoji_unlabelled.py)
+# A picture a folder's data.jsonl names twice is taken once (twice with different words: not at all).
 # DICT may name the model's inference.yml: a line with a character the model has no sign for is
 # then left out of the lists (training passes such a character over in the label, which teaches
 # the model to pass over what it sees). To read such characters the model needs a larger
@@ -45,6 +46,17 @@ for folder in REALS:
         if r['file'] in not_said: excluded[os.path.basename(folder.rstrip('/'))] += 1; continue
         # A chat read on two Androids has the same mark on both, so it is held back on both.
         if os.path.exists(f"{folder}/crops/{r['file']}"): rows.append(dict(r, folder=folder))
+# A folder's record may name a picture twice (a collector that wrote a row again): the picture is
+# taken once, so that no list holds it twice and no line counts double in a score; where the two
+# rows do not say the same, the label is not sure and the picture takes no part.
+seen = {}; twice = 0; unsure = set()
+for r in rows:
+    key = (r['folder'], r['file'])
+    if key in seen:
+        twice += 1
+        if (seen[key]['text'], seen[key]['chat']) != (r['text'], r['chat']): unsure.add(key)
+    else: seen[key] = r
+rows = [r for key, r in seen.items() if key not in unsure]
 # how high one line of each kind is in each look of the screen: the commonest height of short texts
 one = {}
 for key in {(r['pass'], r['kind']) for r in rows}:
@@ -149,6 +161,7 @@ for source, lines in by.items(): open(f'{out}/val_{source}.txt', 'w').write('\n'
 open(out + '/outside.txt', 'w').write(''.join(f'U+{ord(c):04X}\t{n}\n' for c, n in sorted(outside.items())))
 open(out + '/held.txt', 'w').write('\n'.join(sorted(held)) + '\n')
 print('pieces of chats left out of training:', left)
+print('rows that named a picture a second time, taken once:', twice, '| pictures whose two rows differ, left out:', len(unsure))
 for source, number in sorted(excluded.items()): print(f'pieces of {source} whose label does not say what the picture shows, left out:', number)
 print('chats', len(sizes), 'held back', len(held), 'with', n, 'of', len(rows), 'pieces')
 for k, v in sorted(count.items()): print(f'  {k}: {v}')

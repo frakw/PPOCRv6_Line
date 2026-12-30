@@ -11,6 +11,9 @@
 #   3 one form    no label of the lists may hold a character of ALIKE, a tab or a narrow space,
 #                 or one neither the dictionary nor ADDED holds: labels come in one form, the
 #                 form eval/score.py folds what is read to
+#   4 once        no picture may stand twice in the training list or in the list to judge by: a
+#                 line that counts double moves a score, and the per-source lists then no longer
+#                 add up to the total (lists8 had 85 such among the held-back lines)
 # Pictures that show a colour emoji the label lacks are marked before the lists are made
 # (CHECK of build.sh, collect/emoji_unlabelled.py); their number is printed by make_lists.py.
 # Prints numbers and code points only.
@@ -53,5 +56,12 @@ for part in ('train_list.txt', 'val_list.txt'):
         if any(c not in signs and unicodedata.category(c) not in ('Mn', 'Me', 'Cf', 'Sk') for c in t): bad['a character without a sign'] += 1
 print(f"3 one form: {lines} labels, {sum(bad.values())} not in the one form" + ''.join(f'; {k}: {v}' for k, v in bad.items()))
 if bad: failed.append('one form')
+# 4
+again = {}
+for part in ('train_list.txt', 'val_list.txt'):
+    names = collections.Counter(l.split('\t')[0] for l in open(f'{out}/{part}', encoding='utf-8') if l.strip())
+    again[part] = sum(n - 1 for n in names.values() if n > 1)
+print(f"4 once: {again['train_list.txt']} pictures a second time in the training list, {again['val_list.txt']} in the list to judge by")
+if any(again.values()): failed.append('once')
 if failed: sys.exit('the labels fail: ' + ', '.join(failed))
 print('the labels pass')
